@@ -64,6 +64,14 @@ img{max-width:100%}
 .users form{display:grid;grid-template-columns:1fr 1fr 140px auto;gap:10px;align-items:end;padding:14px 16px}
 .users form .field{margin:0}
 .users form .btn{height:38px}
+.users form .tabsel{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0}
+.users form .tabsel legend{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 4px}
+.users form .tabsel .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;margin-top:4px}
+.users form .tabsel label{display:flex;gap:7px;align-items:center;font-size:.88rem;cursor:pointer}
+.users form .tabsel .acts{display:flex;gap:10px;margin-top:8px;font-size:.8rem}
+.users form .tabsel .acts button{font:inherit;background:none;border:0;color:var(--sky,#009FDD);cursor:pointer;padding:0}
+.users .u .tabs{font-size:.76rem;color:var(--muted);margin-top:3px}
+.users .u{grid-template-columns:auto 1fr auto auto auto}
 @media (max-width:760px){.users form{grid-template-columns:1fr}.users .u{grid-template-columns:auto 1fr}}
 </style>''')
 
@@ -94,34 +102,43 @@ rep('<div class="status wait" id="status">Connessione…</div>',
 # 4. Utenti section + icon + nav label + render branch
 rep(" inbox:'<svg", " utenti:'<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20a6.5 6.5 0 0 1 13 0\"/><circle cx=\"17.5\" cy=\"9\" r=\"2.5\"/><path d=\"M15.5 14.5a5 5 0 0 1 6 4.5\"/></svg>',\n inbox:'<svg")
 rep("  filter:null,sort:[\"date\",\"desc\"]},\n];", "  filter:null,sort:[\"date\",\"desc\"]},\n {id:\"utenti\",label:\"Utenti\",admin:true},\n];")
-rep("$(\"nav\").innerHTML=SECTIONS.map((s,i)=>{const n=", "$(\"nav\").innerHTML=SECTIONS.filter(s=>!s.admin||isAdmin).map((s,i)=>{const n=")
-rep("s.id===\"stats\"?'<div class=\"sep\"></div><div class=\"lbl\">Analisi</div>':\"\";",
-    "s.id===\"stats\"?'<div class=\"sep\"></div><div class=\"lbl\">Analisi</div>':s.id===\"utenti\"?'<div class=\"sep\"></div><div class=\"lbl\">Admin</div>':\"\";")
 rep('  if(view==="costs"){m.innerHTML=logoBar+`<div class="wrap">${renderCosts()}</div>`;fab.hidden=true;bindCosts();return;}',
     '  if(view==="costs"){m.innerHTML=logoBar+`<div class="wrap">${renderCosts()}</div>`;fab.hidden=true;bindCosts();return;}\n  if(view==="utenti"){m.innerHTML=logoBar+`<div class="wrap">${renderUsers()}</div>`;fab.hidden=true;bindUsers();return;}')
-rep("let db=null, canWrite=true, downloads=null;", "let db=null, canWrite=true, downloads=null, isAdmin=false, me=null, usersList=null;")
-rep('function route(){const h=(location.hash||"").replace("#","");view=BY_ID[h]?h:"home";',
-    'function route(){const h=(location.hash||"").replace("#","");view=BY_ID[h]&&!(BY_ID[h].admin&&!isAdmin)?h:"home";')
+rep("let db=null, canWrite=true, downloads=null;", "let db=null, canWrite=true, downloads=null, isAdmin=false, me=null, usersList=null, myTabs=null, uEdit=null;")
+# section visibility: admin sections only for admins, others filtered by the user's tabs (null = all)
+rep("let canSee=s=>true;", "let canSee=s=>s.admin?isAdmin:(!myTabs||myTabs.has(s.id));")
 
 # 5. replace bootstrap with Supabase shim + auth
 start = html.index("route();\n(async()=>{\n  const st=$(\"status\");")
 end = html.index("})();\n})();\n</script>", start)
 boot = r'''
 /* ---------- Utenti (admin) ---------- */
+const USER_TABS=()=>SECTIONS.filter(s=>!s.admin);
+function tabsLabel(t){if(!t)return "tutte le sezioni";const L=USER_TABS().filter(s=>t.includes(s.id)).map(s=>s.label);return L.length?L.join(" · "):"nessuna sezione";}
 function renderUsers(){
-  const rows=usersList;
-  let html=`<div class="pagehead"><div><p class="eyebrow">Admin · Utenti</p><h1>Chi può entrare</h1><p class="lead">Solo le email in questa lista possono accedere al Desk. <b>Admin</b> gestisce gli utenti, <b>editor</b> modifica i dati, <b>viewer</b> legge soltanto.</p></div></div>`;
-  html+=`<div class="users"><form class="surface" id="uForm"><div class="field"><label for="uMail">Email</label><input id="uMail" type="email" required placeholder="nome@azienda.it"></div><div class="field"><label for="uName">Nome</label><input id="uName" type="text" placeholder="facoltativo"></div><div class="field"><label for="uRole">Ruolo</label><select id="uRole"><option value="editor">editor</option><option value="viewer">viewer</option><option value="admin">admin</option></select></div><button class="btn primary" type="submit">Aggiungi / aggiorna</button></form>`;
+  const rows=usersList;const e=uEdit||{};const sel=e.tabs?new Set(e.tabs):null;const isAdm=e.role==="admin";
+  let html=`<div class="pagehead"><div><p class="eyebrow">Admin · Utenti</p><h1>Chi può entrare</h1><p class="lead">Solo le email in questa lista possono accedere al Desk. <b>Admin</b> vede tutto e gestisce gli utenti, <b>editor</b> modifica i dati, <b>viewer</b> legge soltanto. Per editor e viewer scegli le sezioni visibili: i dati delle sezioni escluse non vengono nemmeno inviati al loro browser.</p></div></div>`;
+  html+=`<div class="users"><form class="surface" id="uForm"><div class="field"><label for="uMail">Email</label><input id="uMail" type="email" required placeholder="nome@azienda.it" value="${esc(e.email||"")}" ${e.email?"readonly":""}></div><div class="field"><label for="uName">Nome</label><input id="uName" type="text" placeholder="facoltativo" value="${esc(e.name||"")}"></div><div class="field"><label for="uRole">Ruolo</label><select id="uRole">${["editor","viewer","admin"].map(r=>`<option value="${r}" ${(e.role||"editor")===r?"selected":""}>${r}</option>`).join("")}</select></div><div style="display:flex;gap:8px"><button class="btn primary" type="submit">${e.email?"Salva":"Aggiungi"}</button>${e.email?'<button class="btn" type="button" id="uCancel">Annulla</button>':""}</div>
+    <fieldset class="tabsel" id="uTabs" ${isAdm?"hidden":""}><legend>Sezioni visibili</legend><div class="grid">${USER_TABS().map(s=>`<label><input type="checkbox" value="${s.id}" ${!sel||sel.has(s.id)?"checked":""}> ${esc(s.label)}</label>`).join("")}</div><div class="acts"><button type="button" data-all="1">tutte</button><button type="button" data-all="0">nessuna</button></div></fieldset></form>`;
   if(rows===null)html+=skeleton();
-  else html+=rows.map(u=>`<div class="surface u">${avatar(u.name||u.email)}<div><div><b>${esc(u.email)}</b>${u.email===me?' <span class="pill info plain">tu</span>':""}</div><div class="m">${esc(u.name||"")}${u.added_by?` · aggiunto da ${esc(u.added_by)}`:""}</div></div><span class="pill ${u.role==="admin"?"warn":u.role==="editor"?"good":"muted"}">${esc(u.role)}</span><button class="btn danger" data-rm="${esc(u.email)}" type="button" ${u.email===me?"disabled":""}>Rimuovi</button></div>`).join("");
+  else html+=rows.map(u=>`<div class="surface u">${avatar(u.name||u.email)}<div><div><b>${esc(u.email)}</b>${u.email===me?' <span class="pill info plain">tu</span>':""}</div><div class="m">${[u.name?esc(u.name):"",u.added_by?`aggiunto da ${esc(u.added_by)}`:""].filter(Boolean).join(" · ")}</div><div class="tabs">${u.role==="admin"?"tutte le sezioni + utenti":esc(tabsLabel(u.tabs))}</div></div><span class="pill ${u.role==="admin"?"warn":u.role==="editor"?"good":"muted"}">${esc(u.role)}</span><button class="btn" data-ed="${esc(u.email)}" type="button">Modifica</button><button class="btn danger" data-rm="${esc(u.email)}" type="button" ${u.email===me?"disabled":""}>Rimuovi</button></div>`).join("");
   return html+"</div>";
 }
-async function loadUsers(){const {data:d,error}=await sb.from("allowed_users").select("email,role,name,added_by,created_at").order("created_at");if(error){toast("Errore utenti: "+error.message);usersList=[];}else usersList=d;if(view==="utenti")render();}
+async function loadUsers(){const {data:d,error}=await sb.from("allowed_users").select("email,role,name,tabs,added_by,created_at").order("created_at");if(error){toast("Errore utenti: "+error.message);usersList=[];}else usersList=d;if(view==="utenti")render();}
+let usersBound=false;
 function bindUsers(){
   if(usersList===null)loadUsers();
+  $("uRole")?.addEventListener("change",e=>{$("uTabs").hidden=e.target.value==="admin";});
+  $("uCancel")?.addEventListener("click",()=>{uEdit=null;render();});
+  $("uTabs")?.addEventListener("click",e=>{const b=e.target.closest("[data-all]");if(!b)return;$("uTabs").querySelectorAll("input[type=checkbox]").forEach(c=>c.checked=b.dataset.all==="1");});
   $("uForm")?.addEventListener("submit",async e=>{e.preventDefault();const email=$("uMail").value.trim().toLowerCase(),role=$("uRole").value,name=$("uName").value.trim()||null;
-    const {error}=await sb.rpc("admin_set_user",{p_email:email,p_role:role,p_name:name});if(error)return toast("Non salvato: "+error.message);toast(`${email} → ${role}`);usersList=null;loadUsers();});
-  $("main").addEventListener("click",async e=>{const b=e.target.closest("[data-rm]");if(!b)return;if(b.dataset.ask!=="1"){b.dataset.ask="1";b.textContent="Confermi?";setTimeout(()=>{b.dataset.ask="";b.textContent="Rimuovi";},3000);return;}
+    let tabs=null;
+    if(role!=="admin"){const all=[...$("uTabs").querySelectorAll("input[type=checkbox]")];const on=all.filter(c=>c.checked).map(c=>c.value);if(!on.length)return toast("Scegli almeno una sezione");tabs=on.length===all.length?null:on;}
+    const {error}=await sb.rpc("admin_set_user",{p_email:email,p_role:role,p_name:name,p_tabs:tabs});if(error)return toast("Non salvato: "+error.message);toast(`${email} → ${role}${tabs?" · "+tabs.length+" sezioni":""}`);uEdit=null;usersList=null;loadUsers();render();});
+  if(usersBound)return;usersBound=true;
+  $("main").addEventListener("click",async e=>{if(view!=="utenti")return;
+    const ed=e.target.closest("[data-ed]");if(ed){uEdit=(usersList||[]).find(u=>u.email===ed.dataset.ed)||null;render();window.scrollTo(0,0);return;}
+    const b=e.target.closest("[data-rm]");if(!b)return;if(b.dataset.ask!=="1"){b.dataset.ask="1";b.textContent="Confermi?";setTimeout(()=>{b.dataset.ask="";b.textContent="Rimuovi";},3000);return;}
     const {error}=await sb.rpc("admin_remove_user",{p_email:b.dataset.rm});if(error)return toast("Non rimosso: "+error.message);toast("Rimosso "+b.dataset.rm);usersList=null;loadUsers();});
 }
 
@@ -173,6 +190,7 @@ async function boot(session){
     showGate(`${me} non è tra gli utenti autorizzati. Chiedi all'amministratore di aggiungerti.`,true);booted=false;return;}
   gate.hidden=true;
   isAdmin=role==="admin";canWrite=role!=="viewer";
+  if(!isAdmin){const {data:mine}=await sb.from("allowed_users").select("tabs").eq("email",me).maybeSingle();myTabs=mine&&Array.isArray(mine.tabs)?new Set(mine.tabs):null;}
   $("who").hidden=false;$("whoRole").textContent=role;$("whoMail").textContent=me;
   db=makeDb();downloads=downloadsShim;
   const timer=setTimeout(()=>{if(Object.values(data).some(v=>v===null)){st.textContent="Il database non risponde ancora";st.className="status err";}},10000);
@@ -185,7 +203,7 @@ async function boot(session){
       render();
     },err=>{clearTimeout(timer);st.textContent="Errore dati: "+err.code;st.className="status err";if(data[col]===null){data[col]=[];render();}});
   }
-  render();
+  route();
 }
 (async()=>{
   const {data:{session}}=await sb.auth.getSession();

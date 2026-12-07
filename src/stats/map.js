@@ -57,9 +57,9 @@ let mFocusId=null;
 function styleFor(code){
   const idx=coverageIndex();const n=(idx[code]||[]).length;
   if(mp.mode==="edit"){const selN=mp.sel.has(code);const other=(idx[code]||[]).filter(i=>i._id!==mp.inst).length;
-    return {color:selN?"#0D7A3E":(other?"#0B86B8":"#9AAAB6"),weight:selN?1.6:0.7,fillColor:selN?"#1FA863":(other?"#3FB8EA":"#ffffff"),fillOpacity:selN?.62:(other?.22:.02)};}
-  if(mFocusId){const mine=(idx[code]||[]).some(i=>i._id===mFocusId);return {color:mine?"#0D7A3E":"#9AAAB6",weight:mine?1.6:0.5,fillColor:mine?"#1FA863":"#ffffff",fillOpacity:mine?.6:.02};}
-  return {color:n?"#0F1E2F":"#9AAAB6",weight:n?.9:.5,fillColor:n>=3?"#C22020":n===2?"#F4912E":n===1?"#3FB8EA":"#ffffff",fillOpacity:n>=3?.62:n===2?.55:n===1?.45:.02};
+    return {color:selN?"#0D7A3E":(other?"#0B86B8":"#76879A"),weight:selN?1.6:0.8,fillColor:selN?"#1FA863":(other?"#3FB8EA":"#ffffff"),fillOpacity:selN?.62:(other?.22:.02)};}
+  if(mFocusId){const mine=(idx[code]||[]).some(i=>i._id===mFocusId);return {color:mine?"#0D7A3E":"#76879A",weight:mine?1.6:0.6,fillColor:mine?"#1FA863":"#ffffff",fillOpacity:mine?.6:.02};}
+  return {color:n?"#0F1E2F":"#76879A",weight:n?.9:.6,fillColor:n>=3?"#C22020":n===2?"#F4912E":n===1?"#3FB8EA":"#ffffff",fillOpacity:n>=3?.62:n===2?.55:n===1?.45:.02};
 }
 function restyle(){if(geoLayer)geoLayer.eachLayer(l=>l.setStyle(styleFor(l.feature.properties.c)));const c=$("mCount");if(c)c.textContent=mp.sel.size;const ch=$("mChips");if(ch)ch.innerHTML=[...mp.sel].sort().map(c=>`<button class="chip" data-rm="${esc(c)}" title="Togli">${esc(c)} ×</button>`).join("")||'<span class="hint">nessun distretto</span>';}
 async function bindMap(){

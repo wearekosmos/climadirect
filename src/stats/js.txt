@@ -1,0 +1,133 @@
+/* ---------- stats ---------- */
+const CLIM=__CLIM__;
+const REG=[["England_SE_and_Central_S","Sud-Est","Londra, Hampshire, Sussex, Kent, Oxfordshire: il raggio di Southampton"],["England_SW_and_S_Wales","Sud-Ovest","Bristol, Devon, Cornovaglia, Galles del Sud"],["Midlands","Midlands","Birmingham, Nottingham, Leicester"],["England_E_and_NE","Est e Nord-Est","Norwich, Cambridge, Leeds, Newcastle"],["England_N","Nord","Manchester, Liverpool, Yorkshire"],["UK","Regno Unito","media di tutto il paese"]];
+const METRICS=[["sum","Estate (giu-ago)"],["aug","Agosto"],["jul","Luglio"],["jun","Giugno"]];
+const VARS=[["Tmean","Temperatura media"],["Tmax","Massime medie"]];
+let st={reg:"England_SE_and_Central_S",metric:"sum",v:"Tmean"};
+try{Object.assign(st,JSON.parse(localStorage.getItem("stats")||"{}"));}catch(e){}
+if(!CLIM.regions[st.reg])st.reg="England_SE_and_Central_S";
+const r1=x=>x==null?"":(Math.round(x*10)/10).toFixed(1);
+function climLines(reg,v,metric){const c=CLIM.clim[v][reg];
+  if(metric==="sum")return [["1961-1990",c[0],"#2E7D32"],["1981-2010",c[1],"#7CB342"],["1991-2020",c[2],"#E57373"]];
+  if(metric==="aug")return [["1961-1990",c[3],"#2E7D32"],["1991-2020",c[4],"#E57373"]];
+  return [];}
+function barChartSeries(series,lines,thrIdx,opts){
+  opts=opts||{};const years=Object.keys(series).map(Number).sort();const vals=years.map(y=>series[y]);
+  const thr=thrIdx!=null&&lines[thrIdx]?lines[thrIdx][1]:(lines.length?lines[lines.length-1][1]:null);
+  const all=vals.filter(x=>x!=null).concat(lines.map(l=>l[1]));
+  const span=Math.max(...all)-Math.min(...all);const pad=opts.int?Math.max(2,span*0.12):0.8;
+  const lo=opts.zero?0:Math.floor(Math.min(...all)-pad),hi=Math.ceil(Math.max(...all)+(opts.int?Math.max(2,span*0.08):0.5));
+  const step=opts.int?Math.max(1,Math.round((hi-lo)/8)):1;
+  const W=1100,H=440,L=46,R=14,T=16,B=24;const pw=W-L-R,ph=H-T-B;
+  const slot=pw/years.length,bw=slot*0.72;const x=i=>L+i*slot;const y=val=>T+ph-(val-lo)/(hi-lo)*ph;
+  const fmt=v=>opts.int?String(Math.round(v)):r1(v);
+  let g="";
+  for(let t=Math.ceil(lo);t<=hi;t+=step){g+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" stroke-width="1"/><text x="${L-8}" y="${y(t)+4}" text-anchor="end" font-size="12" fill="var(--muted)">${t}</text>`;}
+  years.forEach((yr,i)=>{const val=vals[i];if(val==null)return;let hot=thr==null||val>=thr;if(opts.invert)hot=!hot;const bx=x(i)+(slot-bw)/2;const top=y(val);
+    g+=`<rect x="${bx}" y="${top}" width="${bw}" height="${Math.max(1,T+ph-top)}" rx="3" fill="${hot?"url(#gHot)":"url(#gCold)"}"><title>${opts.label?opts.label(yr):yr}: ${fmt(val)} ${opts.unit||"°C"}</title></rect>`;
+    g+=`<text x="${bx+bw/2}" y="${top-6}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">${fmt(val)}</text>`;
+    const lab=opts.label?opts.label(yr):String(yr);
+    if(T+ph-top>70)g+=`<text transform="translate(${bx+bw/2+4},${T+ph-8}) rotate(-90)" font-size="11.5" fill="#fff" opacity=".95">${lab}${yr===2026?"*":""}</text>`;
+    else g+=`<text transform="translate(${bx+bw/2+4},${top-20}) rotate(-90)" font-size="10.5" fill="var(--muted)">${lab}${yr===2026?"*":""}</text>`;});
+  for(const [lab,val,col] of lines){g+=`<line x1="${L}" x2="${W-R}" y1="${y(val)}" y2="${y(val)}" stroke="${col}" stroke-width="2.5" stroke-dasharray="${lab==="1991-2020"?"":"10 6"}" opacity=".95"/>`;}
+  g+=`<text transform="translate(14,${T+ph/2}) rotate(-90)" text-anchor="middle" font-size="12" fill="var(--muted)">${opts.unit||"°C"}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico a barre"><defs><linearGradient id="gHot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7A447"/><stop offset="1" stop-color="#E0532A"/></linearGradient><linearGradient id="gCold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3FB8EA"/><stop offset="1" stop-color="#0B86B8"/></linearGradient></defs>${g}</svg>`;
+}
+function barChart(reg,v,metric){const d=CLIM.regions[reg][v];const series={};Object.keys(d).forEach(y=>series[y]=d[y][metric]);const lines=climLines(reg,v,metric);return barChartSeries(series,lines,lines.length>=3?1:lines.length-1,{});}
+function renderStats(){
+  const reg=REG.find(r=>r[0]===st.reg)||REG[0];const d=CLIM.regions[st.reg][st.v];const years=Object.keys(d).map(Number).sort();
+  const lines=climLines(st.reg,st.v,st.metric);const c=CLIM.clim[st.v][st.reg];
+  const last10=years.filter(y=>y>=2017).map(y=>d[y].sum).filter(x=>x!=null);
+  const m10=last10.reduce((a,b)=>a+b,0)/last10.length;
+  const above=last10.filter(x=>x>c[2]).length;
+  const l4=[2023,2024,2025,2026].map(y=>d[y].sum), p4=[2019,2020,2021,2022].map(y=>d[y].sum);
+  const m4=l4.reduce((a,b)=>a+b,0)/4, mp4=p4.reduce((a,b)=>a+b,0)/4;
+  const lo4=Math.min(...l4,...p4)-0.5, hi4=Math.max(...l4,...p4);
+  const spark=[2023,2024,2025,2026].map((y,i)=>`<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:1"><span style="font-family:var(--mono);font-size:.72em;color:var(--fg)">${r1(l4[i])}</span><span style="width:100%;height:${Math.max(6,Math.round((l4[i]-lo4)/(hi4-lo4)*44))}px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#F7A447,#E0532A)"></span><span style="font-size:.68em;color:var(--muted)">${y}</span></div>`).join("");
+  const ranked=years.map(y=>[d[y][st.metric],y]).filter(x=>x[0]!=null).sort((a,b)=>b[0]-a[0]);
+  const r2026=ranked.findIndex(x=>x[1]===2026)+1;
+  const metricLabel=METRICS.find(m=>m[0]===st.metric)[1];const varLabel=VARS.find(x=>x[0]===st.v)[1];
+  const anom=REG.filter(r=>r[0]!=="UK").map(r=>{const dd=CLIM.regions[r[0]].Tmean;const l=[2017,2018,2019,2020,2021,2022,2023,2024,2025,2026].map(y=>dd[y].sum).filter(x=>x!=null);return [r[1],l.reduce((a,b)=>a+b,0)/l.length-CLIM.clim.Tmean[r[0]][0]];}).sort((a,b)=>b[1]-a[1]);
+  const amax=Math.max(...anom.map(a=>a[1]));
+  const se=CLIM.regions.England_SE_and_Central_S;
+  const chips=(list,key,cur)=>list.map(x=>`<button class="chip" data-${key}="${x[0]}" aria-pressed="${cur===x[0]}">${esc(x[1])}</button>`).join("");
+  const thrLabel=st.metric==="sum"?"1981-2010":st.metric==="aug"?"1991-2020":"nessuna norma disponibile per questo mese: tutte le barre in arancio";
+  return `<div class="pagehead"><div><p class="eyebrow">Analisi · Clima</p><h1>Estati in UK, per zona</h1><p class="lead">Temperature regionali 2006-2026 dai dati ufficiali Met Office (griglia HadUK a 1 km). Barre blu sotto la norma ${thrLabel}, arancio sopra. L'asterisco su 2026 segna l'anno in corso (dati fino a ottobre, l'estate è completa).</p></div></div>
+  <div class="chart-card"><div class="stat-controls"><div class="row"><span class="lbl">Zona</span><div class="chips">${chips(REG,"reg",st.reg)}</div></div><div class="row"><span class="lbl">Periodo</span><div class="chips">${chips(METRICS,"metric",st.metric)}</div><span class="lbl" style="margin-left:12px">Misura</span><div class="chips">${chips(VARS,"v",st.v)}</div></div></div>
+    <h2>${esc(reg[1])}: ${esc(varLabel).toLowerCase()}, ${esc(metricLabel).toLowerCase()}, 2006-2026</h2><p class="sub">${esc(reg[2])}</p>
+    <div class="legend">${lines.map(l=>`<span><i style="border-color:${l[2]};${l[0]==="1991-2020"?"border-top-style:solid":""}"></i>Climatologia ${l[0]} (media ${r1(l[1])}°)</span>`).join("")}<span><b style="background:#E0532A"></b>sopra norma</span><span><b style="background:#0B86B8"></b>sotto norma</span></div>
+    ${barChart(st.reg,st.v,st.metric)}</div>
+  <div class="stat-kpis">
+    <div class="kpi" style="--k:var(--orange)"><div class="l">Trend ultimi 4 anni (2023-2026)</div><div class="v">${m4-mp4>=0?"+":""}${r1(m4-mp4)}<small>°C vs i 4 anni prima</small></div><div style="display:flex;gap:6px;align-items:flex-end;margin:8px 0 6px;height:70px">${spark}</div><div class="d"><span class="pill ${l4[3]>l4[2]&&l4[2]>l4[1]?"crit":"warn"} plain">${l4[3]>l4[2]&&l4[2]>l4[1]?"in crescita dal 2024":"andamento irregolare"}</span><span class="hint">media 2023-26: ${r1(m4)}° · 2019-22: ${r1(mp4)}°</span></div></div>
+    <div class="kpi" style="--k:#E0532A"><div class="l">Estati sopra la norma 1991-2020</div><div class="v">${above}<small>su ${last10.length}</small></div><div class="d">${above>=8?"la norma recente è superata quasi ogni anno":"alternanza di estati calde e normali"}</div></div>
+    <div class="kpi" style="--k:var(--sky)"><div class="l">${esc(metricLabel)}: i tre anni più caldi</div><div class="v" style="font-size:1.25rem;margin-top:10px">${ranked.slice(0,3).map(x=>`${x[1]} <small>${r1(x[0])}°</small>`).join(" · ")}</div><div class="d">${r2026?`2026 è ${r2026===1?"il più caldo":r2026+"° su "+ranked.length} della serie 2006-2026`:""}</div></div>
+  </div>
+  <div class="grid">
+    <div class="card c6"><h2>Quanto si sono scaldate le estati, per zona</h2><p class="hint" style="margin:0 0 10px">Media 2017-2026 meno la norma 1961-1990, temperatura media giugno-agosto.</p>
+      <div class="anom">${anom.map(a=>`<div class="r"><span>${esc(a[0])}</span><span class="track"><span class="fill" style="width:${Math.round(a[1]/amax*100)}%"></span></span><span class="num">+${r1(a[1])}°</span></div>`).join("")}</div></div>
+    <div class="card c6 insight"><h2>Cosa significa per noi</h2><ul>
+      <li>[Certo] Il Sud-Est (Londra, Hampshire, Sussex) è la zona più calda del paese e quella che si scalda di più: è il mercato primario dello split residenziale e coincide con il raggio di Southampton.</li>
+      <li>[Certo] 2026 è l'estate più calda della serie nel Sud-Est (giu-ago ${r1(se.Tmean[2026].sum)}°, luglio ${r1(se.Tmean[2026].jul)}°, massime medie di luglio ${r1(se.Tmax[2026].jul)}°); seguono 2025, 2022 e 2018: tre delle quattro estati più calde sono negli ultimi cinque anni.</li>
+      <li>[Probabile] In UK la domanda di climatizzazione segue le ondate di caldo, non la media: l'ordine arriva nella settimana sopra i 30 °C, l'installazione 2-6 settimane dopo. Stock e installatori devono essere pronti a maggio, non a luglio.</li>
+      <li>[Probabile] Le massime medie di luglio nel Sud-Est hanno superato 24 °C in quattro degli ultimi nove anni (2018, 2022, 2025, 2026): oltre questa soglia le case inglesi, costruite per trattenere il calore, diventano difficili da abitare senza raffrescamento.</li>
+      <li>[Ipotesi] Con la norma 1991-2020 superata nove estati su dieci, l'argomento non è più "l'estate eccezionale" ma "ogni estate": messaggio e budget vanno impostati come categoria stabile, con il riscaldamento invernale dello split a coprire la bassa stagione.</li></ul></div>
+  </div>
+  <p class="src">Fonte: Met Office National Climate Information Centre, serie areali HadUK-Grid 1 km (Tmean e Tmax), aggiornate al 1° novembre 2026, <a href="https://www.metoffice.gov.uk/research/climate/maps-and-data/uk-and-regional-series" target="_blank" rel="noopener">UK and regional series</a>. Climatologie calcolate dalle stesse serie (medie 1961-1990, 1981-2010, 1991-2020). CSV in Dropbox: 04_Mercato_Analisi/Clima_UK.</p>`;
+}
+function bindStats(){$("main").querySelectorAll(".chip[data-reg],.chip[data-metric],.chip[data-v]").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.reg)st.reg=b.dataset.reg;if(b.dataset.metric)st.metric=b.dataset.metric;if(b.dataset.v)st.v=b.dataset.v;try{localStorage.setItem("stats",JSON.stringify(st));}catch(e){}render();window.scrollTo(0,0);}));}
+
+/* ---------- winter ---------- */
+const WIN=__WIN__;
+const WMETRICS=[["win","Inverno (dic-feb)"],["dec","Dicembre"],["jan","Gennaio"],["feb","Febbraio"]];
+const WVARS=[["Tmean","Temperatura media"],["Tmin","Minime medie"],["AirFrost","Giorni di gelo"]];
+let wst={reg:"England_SE_and_Central_S",metric:"win",v:"Tmean"};
+try{Object.assign(wst,JSON.parse(localStorage.getItem("winter")||"{}"));}catch(e){}
+if(!WIN.regions[wst.reg])wst.reg="England_SE_and_Central_S";
+const wlab=y=>`${y-1}/${String(y).slice(2)}`;
+function wLines(reg,v,metric){const c=WIN.clim[v][reg];
+  if(metric==="win")return [["1961-1990",c[0],"#2E7D32"],["1981-2010",c[1],"#7CB342"],["1991-2020",c[2],"#E57373"]];
+  const i={jan:3,feb:4,dec:5}[metric];return [["1991-2020",c[i],"#E57373"]];}
+function renderWinter(){
+  const reg=REG.find(r=>r[0]===wst.reg)||REG[0];const isF=wst.v==="AirFrost";
+  const d=WIN.regions[wst.reg][wst.v];const years=Object.keys(d).map(Number).sort();
+  const series={};years.forEach(y=>series[y]=d[y][wst.metric]);
+  const lines=wLines(wst.reg,wst.v,wst.metric);const c=WIN.clim[wst.v][wst.reg];
+  const tm=WIN.regions[wst.reg].Tmean, fr=WIN.regions[wst.reg].AirFrost, tn=WIN.regions[wst.reg].Tmin;
+  const last10=years.filter(y=>y>=2017).map(y=>tm[y].win).filter(x=>x!=null);
+  const m10=last10.reduce((a,b)=>a+b,0)/last10.length;
+  const above=last10.filter(x=>x>WIN.clim.Tmean[wst.reg][2]).length;
+  const l4=[2023,2024,2025,2026].map(y=>tm[y].win), p4=[2019,2020,2021,2022].map(y=>tm[y].win);
+  const m4=l4.reduce((a,b)=>a+b,0)/4, mp4=p4.reduce((a,b)=>a+b,0)/4;
+  const lo4=Math.min(...l4,...p4)-0.5, hi4=Math.max(...l4,...p4);
+  const spark=[2023,2024,2025,2026].map((y,i)=>`<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:1"><span style="font-family:var(--mono);font-size:.72em;color:var(--fg)">${r1(l4[i])}</span><span style="width:100%;height:${Math.max(6,Math.round((l4[i]-lo4)/(hi4-lo4)*44))}px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#3FB8EA,#0B86B8)"></span><span style="font-size:.68em;color:var(--muted)">${wlab(y)}</span></div>`).join("");
+  const fr10=years.filter(y=>y>=2017).map(y=>fr[y].win).filter(x=>x!=null);const frm=fr10.reduce((a,b)=>a+b,0)/fr10.length;
+  const ranked=years.map(y=>[d[y][wst.metric],y]).filter(x=>x[0]!=null).sort((a,b)=>isF?a[0]-b[0]:b[0]-a[0]);
+  const metricLabel=WMETRICS.find(m=>m[0]===wst.metric)[1];const varLabel=WVARS.find(x=>x[0]===wst.v)[1];
+  const anom=REG.filter(r=>r[0]!=="UK").map(r=>{const dd=WIN.regions[r[0]].Tmean;const l=[2017,2018,2019,2020,2021,2022,2023,2024,2025,2026].map(y=>dd[y].win).filter(x=>x!=null);return [r[1],l.reduce((a,b)=>a+b,0)/l.length-WIN.clim.Tmean[r[0]][0]];}).sort((a,b)=>b[1]-a[1]);
+  const amax=Math.max(...anom.map(a=>a[1]));
+  const chips=(list,key,cur)=>list.map(x=>`<button class="chip" data-w${key}="${x[0]}" aria-pressed="${cur===x[0]}">${esc(x[1])}</button>`).join("");
+  const se=WIN.regions.England_SE_and_Central_S;
+  const thrLabel=wst.metric==="win"?"1981-2010":"1991-2020";
+  return `<div class="pagehead"><div><p class="eyebrow">Analisi · Clima</p><h1>Inverni in UK, per zona</h1><p class="lead">Temperature e giorni di gelo da dicembre a febbraio, 2005/06-2025/26, dati Met Office (griglia HadUK a 1 km). L'inverno "2025/26" è dicembre 2025 + gennaio e febbraio 2026. Barre blu sotto la norma ${thrLabel}, arancio sopra${isF?" (per i giorni di gelo: blu = più gelo della norma)":""}.</p></div></div>
+  <div class="chart-card"><div class="stat-controls"><div class="row"><span class="lbl">Zona</span><div class="chips">${chips(REG,"reg",wst.reg)}</div></div><div class="row"><span class="lbl">Periodo</span><div class="chips">${chips(WMETRICS,"metric",wst.metric)}</div><span class="lbl" style="margin-left:12px">Misura</span><div class="chips">${chips(WVARS,"v",wst.v)}</div></div></div>
+    <h2>${esc(reg[1])}: ${esc(varLabel).toLowerCase()}, ${esc(metricLabel).toLowerCase()}, 2005/06-2025/26</h2><p class="sub">${esc(reg[2])}</p>
+    <div class="legend">${lines.map(l=>`<span><i style="border-color:${l[2]};${l[0]==="1991-2020"?"border-top-style:solid":""}"></i>Climatologia ${l[0]} (media ${isF?Math.round(l[1]):r1(l[1])}${isF?" gg":"°"})</span>`).join("")}<span><b style="background:#E0532A"></b>${isF?"meno gelo della norma":"sopra norma"}</span><span><b style="background:#0B86B8"></b>${isF?"più gelo della norma":"sotto norma"}</span></div>
+    ${barChartSeries(series,lines,lines.length>=3?1:0,{int:isF,invert:isF,unit:isF?"giorni":"°C",label:wlab})}</div>
+  <div class="stat-kpis">
+    <div class="kpi" style="--k:var(--sky)"><div class="l">Trend ultimi 4 inverni (2022/23-2025/26)</div><div class="v">${m4-mp4>=0?"+":""}${r1(m4-mp4)}<small>°C vs i 4 inverni prima</small></div><div style="display:flex;gap:6px;align-items:flex-end;margin:8px 0 6px;height:70px">${spark}</div><div class="d"><span class="hint">media 2022/23-25/26: ${r1(m4)}° · 2018/19-21/22: ${r1(mp4)}° (temperatura media dic-feb)</span></div></div>
+    <div class="kpi" style="--k:#E0532A"><div class="l">Inverni sopra la norma 1991-2020</div><div class="v">${above}<small>su ${last10.length}</small></div><div class="d"><span class="pill warn plain">media 10 inverni ${r1(m10)}°</span><span class="pill crit plain">+${r1(m10-WIN.clim.Tmean[wst.reg][0])} vs 1961-1990</span></div></div>
+    <div class="kpi" style="--k:#0B86B8"><div class="l">Giorni di gelo per inverno</div><div class="v">${Math.round(frm)}<small>media ultimi 10 (norma 1961-90: ${Math.round(WIN.clim.AirFrost[wst.reg][0])})</small></div><div class="d"><span class="pill info plain">2025/26: ${Math.round(fr[2026].win)} giorni</span><span class="pill info plain">minime medie ${r1(tn[2026].win)}°</span></div></div>
+  </div>
+  <div class="grid">
+    <div class="card c6"><h2>Quanto si sono scaldati gli inverni, per zona</h2><p class="hint" style="margin:0 0 10px">Media degli ultimi 10 inverni meno la norma 1961-1990, temperatura media dic-feb.</p>
+      <div class="anom">${anom.map(a=>`<div class="r"><span>${esc(a[0])}</span><span class="track"><span class="fill" style="width:${Math.round(Math.max(0,a[1])/amax*100)}%;background:linear-gradient(90deg,#3FB8EA,#0B86B8)"></span></span><span class="num">+${r1(a[1])}°</span></div>`).join("")}</div></div>
+    <div class="card c6 insight"><h2>Cosa significa per noi</h2><ul>
+      <li>[Certo] Gli inverni del Sud-Est sono miti: media dic-feb degli ultimi 10 inverni ${r1([2017,2018,2019,2020,2021,2022,2023,2024,2025,2026].map(y=>se.Tmean[y].win).reduce((a,b)=>a+b,0)/10)} °C, minime medie attorno a 2-3 °C, ${Math.round([2017,2018,2019,2020,2021,2022,2023,2024,2025,2026].map(y=>se.AirFrost[y].win).reduce((a,b)=>a+b,0)/10)} giorni di gelo a stagione contro ${Math.round(WIN.clim.AirFrost.England_SE_and_Central_S[0])} della norma 1961-1990.</li>
+      <li>[Certo] A queste temperature uno split a pompa di calore lavora quasi sempre sopra 0 °C esterni, dove il COP (resa: kWh di calore per kWh elettrico) resta 3-4. I cicli di sbrinamento, che tagliano la resa, sono rari. L'argomento "riscalda anche d'inverno" è tecnicamente solido nel sud, più debole nel nord e in Scozia.</li>
+      <li>[Probabile] Il freddo che vende in UK è l'ondata breve (una o due settimane sotto zero per inverno, come dic 2022 e gen 2025), non la media: è il momento in cui lo split come riscaldamento di una stanza batte il boiler a gas per rapidità e costo, e in cui vanno pianificate le campagne.</li>
+      <li>[Probabile] Con la bolletta elettrica UK attorno a 25-27 p/kWh e il gas a 6-7 p/kWh [prezzi cap 2026, da aggiornare], una pompa di calore con COP 3,5 costa circa quanto il gas: il risparmio c'è solo nelle case senza gas (circa 4 milioni) e nelle stanze singole. Il messaggio va costruito su comfort e stanza, non su "risparmia".</li>
+      <li>[Ipotesi] Il grant BUS da £2.500 per aria-aria, quando partirà davvero, premierà chi ha il SCOP più alto in catalogo: One Ultra (SCOP 4,7) è il modello da mettere in prima fila per il riscaldamento, non il Pro.</li></ul></div>
+  </div>
+  <p class="src">Fonte: Met Office National Climate Information Centre, serie areali HadUK-Grid 1 km (Tmean, Tmin, giorni di gelo in aria), aggiornate al 1° novembre 2026, <a href="https://www.metoffice.gov.uk/research/climate/maps-and-data/uk-and-regional-series" target="_blank" rel="noopener">UK and regional series</a>. Valori stagionali calcolati dalle medie mensili (dicembre dell'anno prima + gennaio + febbraio); climatologie dalle stesse serie. CSV in Dropbox: 04_Mercato_Analisi/Clima_UK.</p>`;
+}
+function bindWinter(){$("main").querySelectorAll(".chip[data-wreg],.chip[data-wmetric],.chip[data-wv]").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.wreg)wst.reg=b.dataset.wreg;if(b.dataset.wmetric)wst.metric=b.dataset.wmetric;if(b.dataset.wv)wst.v=b.dataset.wv;try{localStorage.setItem("winter",JSON.stringify(wst));}catch(e){}render();window.scrollTo(0,0);}));}
